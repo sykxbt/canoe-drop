@@ -138,6 +138,7 @@ namespace CanoeDrop
         readonly Dictionary<string, Incoming> receiving = new Dictionary<string, Incoming>();
         TcpListener listener;
         int handshakes;
+        readonly Tries tries = new Tries();
         public Action<string, string> Notify = (a, b) => { };
 
         public Engine(Config c, Peers p) { config = c; peers = p; }
@@ -468,14 +469,21 @@ namespace CanoeDrop
                 Activity = Clock.Ms, Dest = Path.GetFullPath(config.Downloads)
             };
             if (t.Tid.Length != 32 || t.Total < 0 || t.Count < 0) { Refuse(w, "Bad request"); return; }
+            bool trusted;
+            lock (config.Trusted) trusted = config.Trusted.Contains(w.PeerId);
+            bool tell;
+            if (!trusted && !tries.Another(out tell))
+            {
+                if (tell) Notify("Too many tries to connect to this PC", "New PCs have to wait " + Tries.Minutes + " minutes. If this was not you, someone on your network may be trying to get in.");
+                Refuse(w, "Too many tries. Wait " + Tries.Minutes + " minutes, then try again");
+                return;
+            }
             var commit = Json.Str(m, "commit");
             var nonce = Util.RandomHex(32);
             w.Send(new Obj().Set("v", Version).Set("ok", true).Set("nonce", nonce));
             var theirs = Json.Str(w.Receive(Wire.SmallMessage), "nonce");
             if (theirs.Length != 64 || Util.Hash(theirs) != commit) return;
             t.Code = Util.PairCode(w.PeerId, config.Id, theirs, nonce);
-            bool trusted;
-            lock (config.Trusted) trusted = config.Trusted.Contains(w.PeerId);
             lock (receiving)
             {
                 if (receiving.ContainsKey(w.PeerId + t.Tid)) { Refuse(w, "Bad request"); return; }
@@ -717,6 +725,7 @@ namespace CanoeDrop
             Incoming t;
             lock (receiving) t = receiving.Values.FirstOrDefault(x => x.Tid == tid && x.State == "asking");
             if (t == null) return;
+            tries.Answered();
             if (yes && always) { lock (config.Trusted) { config.Trusted.Add(t.PeerId); config.Verified.Add(t.PeerId); } config.Save(); }
             t.Accepted = yes;
             if (!yes) End(t, "declined", "");

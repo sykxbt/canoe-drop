@@ -35,7 +35,7 @@ The network is nearly always the limit. When both a cable and Wi-Fi connect the 
 ## Privacy and security
 
 - Files go directly between the two PCs over an encrypted connection (TLS 1.2). The app's own code contacts nothing on the internet. Its window runs in Edge or Chrome, which may make background connections of their own.
-- Each PC has its own certificate, made on first start. Once you have compared the code, the other PC is recognised by that certificate, not by its name.
+- Each PC has its own certificate, made on first start. Once you have compared the code, the other PC is recognised by that certificate, not by its name. After five tries that nobody answers, new PCs have to wait ten minutes, so nobody can start over until the codes happen to match.
 - Nobody can send you anything unless you accept it. A sender cannot write outside the folder made for that transfer.
 - **While it runs, the app announces your PC's name to the local network**, so the other PC can find it. Anyone on that network can see the name and ask to send you something. On public Wi-Fi, quit it from the tray when you are done.
 - Settings are in `%LOCALAPPDATA%\CanoeDrop`. Delete that folder to forget everything.

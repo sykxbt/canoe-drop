@@ -231,7 +231,19 @@ async function main() {
   assert.equal(await x.read(), null); assert.equal(await b.find(ct), undefined); ok('a sender that changes its number after seeing ours is dropped');
   x = await stranger(48202); x.send({ op: 'offer', name: 'x', tid: ct, title: 'hi', count: 1, bytes: 4, port: 0 });
   assert.match((await x.read()).error, /Update/); ok('the old version is told to update');
+
+  // Starting over until the codes match.
+  const vain = async () => { const q = await stranger(48202); q.send({ op: 'offer2', name: 'x', tid: crypto.randomBytes(16).toString('hex'), title: 'hi', count: 1, bytes: 4, port: 0, commit: 'a'.repeat(64) }); const z = await q.read(); q.s.destroy(); return z; };
+  const refused = async () => { const q = await stranger(48202), tid = crypto.randomBytes(16).toString('hex'); await offer(q, { tid, count: 1, bytes: 4 }); await b.until(tid, (z) => z.state === 'asking'); await b.api('answer', { tid, yes: false, always: false }); assert.equal((await q.read()).declined, true); };
+  await refused(); for (let i = 0; i < 4; i++) assert.equal((await vain()).ok, true);
+  await refused(); ok('an answer from a person starts the count again');
+  // One that shows its question and hangs up at once counts as well.
+  x = await stranger(48202); const ht = crypto.randomBytes(16).toString('hex'); await offer(x, { tid: ht, count: 1, bytes: 4 }); await b.until(ht, (q) => q.state === 'asking'); x.s.destroy(); await b.until(ht, over);
+  for (let i = 0; i < 4; i++) assert.equal((await vain()).ok, true);
+  for (let i = 0; i < 5; i++) { const z = await vain(); assert.equal(z.ok, false); assert.equal(z.nonce, undefined); assert.match(z.error, /Too many tries/); } ok('starting over until the codes match is cut off after five tries');
   await wait(300); assert.deepEqual(fs.readdirSync(b.dl).sort(), before); assert(!fs.existsSync(path.join(root, 'evil.txt')));
+  const tiny = path.join(root, 'tiny'); fs.mkdirSync(tiny); fs.writeFileSync(path.join(tiny, 'tiny.txt'), 'tiny');
+  r = await send(a, peerB, walk(tiny)); await r.finished; assert.equal((await a.until(r.tid, over)).state, 'done'); assert.equal(fs.readFileSync(path.join(b.dl, 'tiny.txt'), 'utf8'), 'tiny'); ok('and a trusted PC can still send meanwhile');
 }
 
 main().then(() => { console.log('all passed'); return 0; }, (e) => { console.error('FAILED', e); return 1; }).then(async (code) => {
